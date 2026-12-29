@@ -8,14 +8,15 @@ import shutil
 from pathlib import Path
 
 from typst_manager.config import Config
+from typst_manager.output import Printer
 from typst_manager.platform import ensure_dir, safe_name
 from typst_manager.template_store import TemplateStore
 
 
-def run(args, cfg: Config) -> int:
+def run(args, cfg: Config, out: Printer = Printer()) -> int:
     name = safe_name(args.name)
     if not name:
-        print("Error: document name is empty or contains only invalid characters.")
+        out.error("document name is empty or contains only invalid characters.")
         return 1
 
     store = TemplateStore(cfg.templates_dir)
@@ -23,7 +24,7 @@ def run(args, cfg: Config) -> int:
     try:
         template = store.get(args.template)
     except KeyError as e:
-        print(f"Error: {e}")
+        out.error(f"{e}")
         return 1
 
     # Resolve output directory
@@ -31,7 +32,7 @@ def run(args, cfg: Config) -> int:
     doc_dir = out_base / name
 
     if doc_dir.exists():
-        print(f"Error: '{doc_dir}' already exists.")
+        out.error(f"'{doc_dir}' already exists.")
         return 1
 
     ensure_dir(doc_dir)
@@ -48,7 +49,8 @@ def run(args, cfg: Config) -> int:
             shutil.copy2(src, dst)
         copied += 1
 
-    print(f"✓ Document '{name}' created at: {doc_dir}")
-    print(f"  Template : {template.name}")
-    print(f"  Files    : {copied} copied")
+    out.debug(f"Source: {template.path}; copied {copied} entries to {doc_dir}")
+    out.success(f"Document '{name}' created at: {doc_dir}")
+    out.info(f"  Template : {template.name}")
+    out.info(f"  Files    : {copied} copied")
     return 0

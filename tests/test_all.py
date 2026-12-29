@@ -379,3 +379,61 @@ class TestCLIConfig:
         from typst_manager.cli import main
         rc = main(["config", "set", "unknown", "value"])
         assert rc == 1
+
+
+class TestCLIOutput:
+    def test_quiet_suppresses_status_not_results(self, home, typ_file, capsys):
+        from typst_manager.cli import main
+        assert main(["--quiet", "template", "list"]) == 0
+        assert main(["--quiet", "template", "create", "base", "--from", str(typ_file)]) == 0
+        assert main(["--quiet", "new", "report", "-t", "base", "--out", str(home)]) == 0
+        assert (home / "report" / "main.typ").exists()
+        assert main(["--quiet", "config", "set", "editor", "vim"]) == 0
+        assert capsys.readouterr() == ("", "")
+
+        assert main(["--quiet", "template", "list"]) == 0
+        assert "base" in capsys.readouterr().out
+        assert main(["--quiet", "config", "show"]) == 0
+        assert "vim" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("command", [
+        ["new", "doc", "-t", "missing"],
+        ["config", "set", "editor", "unknown"],
+        ["template", "delete", "missing", "--yes"],
+    ])
+    def test_quiet_keeps_errors(self, home, capsys, command):
+        from typst_manager.cli import main
+        assert main(["--quiet", *command]) == 1
+        output = capsys.readouterr()
+        assert output.out == ""
+        assert output.err.startswith("Error: ")
+
+    def test_quiet_still_prompts_before_delete(self, store, monkeypatch, capsys):
+        from typst_manager.cli import main
+        store.create_blank("keep")
+        prompts = []
+        monkeypatch.setattr("builtins.input", lambda question: prompts.append(question) or "n")
+        assert main(["--quiet", "template", "delete", "keep"]) == 0
+        assert len(prompts) == 1
+        assert store.has("keep")
+        assert capsys.readouterr().out == ""
+
+    def test_verbose_is_local_to_one_invocation(self, home, store, capsys):
+        from typst_manager.cli import main
+        template = store.create_blank("base")
+        assert main(["--verbose", "new", "report", "-t", "base", "--out", str(home)]) == 0
+        output = capsys.readouterr()
+        assert "✓ Document" in output.out
+        assert str(template.path) in output.err
+        assert "copied 4 entries" in output.err
+        assert main(["template", "rename", "base", "renamed"]) == 0
+        output = capsys.readouterr()
+        assert "✓ Template renamed" in output.out
+        assert output.err == ""
+
+    def test_verbosity_flags_conflict(self, home, capsys):
+        from typst_manager.cli import main
+        with pytest.raises(SystemExit) as exc:
+            main(["--quiet", "--verbose", "template", "list"])
+        assert exc.value.code == 2
+        assert "not allowed with argument" in capsys.readouterr().err

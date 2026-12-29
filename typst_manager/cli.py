@@ -16,6 +16,7 @@ import argparse
 import sys
 
 from typst_manager.config import load_config
+from typst_manager.output import Printer
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -32,6 +33,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
+        "--quiet", action="store_true",
+        help="Hide progress and success messages, but keep results and errors.",
+    )
+    output.add_argument(
+        "--verbose", action="store_true",
+        help="Write extra diagnostics such as paths and counts to stderr.",
+    )
+
     sub = parser.add_subparsers(dest="command", metavar="<command>")
     sub.required = True
 
@@ -220,11 +231,14 @@ def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    out = Printer(quiet=args.quiet, verbose=args.verbose)
     cfg = load_config()
+    out.debug(f"Config: {cfg.path}")
+    out.debug(f"Templates: {cfg.templates_dir}")
 
     if args.command == "new":
         from typst_manager.commands.new import run
-        return run(args, cfg)
+        return run(args, cfg, out)
 
     if args.command == "template":
         from typst_manager.commands.template import (
@@ -237,18 +251,18 @@ def main(argv=None) -> int:
             "delete": run_delete,
             "list":   run_list,
         }
-        return dispatch[args.template_command](args, cfg)
+        return dispatch[args.template_command](args, cfg, out)
 
     if args.command == "config":
         from typst_manager.commands.config_cmd import run_show, run_set
         if args.config_command == "show":
             return run_show(args, cfg)
         if args.config_command == "set":
-            return run_set(args, cfg)
+            return run_set(args, cfg, out)
 
     if args.command == "man":
         from typst_manager.commands.man_cmd import run_man
-        return run_man()
+        return run_man(out)
 
     return 0
 
