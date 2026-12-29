@@ -88,6 +88,18 @@ typst-manager new my-report --template article
 
 ## Commands
 
+Put `--quiet` or `--verbose` **before** the command. Use only one at a time.
+
+```sh
+typst-manager --quiet new my-report --template article
+typst-manager --verbose template list
+```
+
+Quiet mode hides progress and success messages. It keeps requested results
+(`template list`, `config show`, `man`) and does not skip deletion prompts.
+Warnings and errors go to stderr in all modes. Verbose mode adds diagnostics
+such as storage paths and copy counts to stderr so they stay out of pipes.
+
 ### `typst-manager new`
 
 Create a new document from a template. The template is copied into a new
